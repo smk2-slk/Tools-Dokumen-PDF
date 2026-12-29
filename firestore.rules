@@ -1,0 +1,546 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny — blocks all removed legacy collections)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Helper Primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMediaId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(key) {
+      return key is string && key.size() == 64 && key.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerAdmin() {
+      return isVerified()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in ['smk2.slk@gmail.com', 'miqbalsyachjaya@gmail.com'];
+    }
+
+    function currentEmailKey() {
+      return isVerified() && ('email' in request.auth.token) && request.auth.token.email is string
+        ? hashing.sha256(request.auth.token.email.lower().toUtf8()).toHexString().lower()
+        : '';
+    }
+
+    function adminUserDocPath(key) {
+      return /databases/$(database)/documents/adminUsers/$(key);
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin() || (
+        isVerified()
+        && currentEmailKey() != ''
+        && exists(adminUserDocPath(currentEmailKey()))
+        && get(adminUserDocPath(currentEmailKey())).data.active == true
+      );
+    }
+
+    function isSafeWebUrl(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (val.size() == 0 || val.matches('^https?://[^\\s]+$'));
+    }
+
+    function isSafeImageRef(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val.size() == 0
+          || val.matches('^https?://[^\\s]+$')
+          || val.matches('^media:[a-zA-Z0-9_\\-]{1,80}$')
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidPortalLink(item) {
+      return item is map
+        && item.keys().hasAll(['title', 'description', 'url', 'buttonLabel', 'openInNewTab', 'enabled'])
+        && item.keys().hasOnly(['title', 'description', 'url', 'buttonLabel', 'openInNewTab', 'enabled'])
+        && item.title is string && item.title.size() >= 1 && item.title.size() <= 80
+        && item.description is string && item.description.size() <= 320
+        && isSafeWebUrl(item.url, 600)
+        && item.buttonLabel is string && item.buttonLabel.size() >= 1 && item.buttonLabel.size() <= 48
+        && item.openInNewTab is bool
+        && item.enabled is bool;
+    }
+
+    function isValidMetricItem(item) {
+      return item is map
+        && item.keys().hasAll(['value', 'label'])
+        && item.keys().hasOnly(['value', 'label'])
+        && item.value is string && item.value.size() <= 24
+        && item.label is string && item.label.size() <= 60;
+    }
+
+    function isValidMetricsList(metrics) {
+      return metrics is list
+        && metrics.size() <= 4
+        && (metrics.size() < 1 || isValidMetricItem(metrics[0]))
+        && (metrics.size() < 2 || isValidMetricItem(metrics[1]))
+        && (metrics.size() < 3 || isValidMetricItem(metrics[2]))
+        && (metrics.size() < 4 || isValidMetricItem(metrics[3]));
+    }
+
+    function isValidOrgchartMembers(m) {
+      return m is map
+        && m.keys().hasAll(['pjbu', 'pjk2', 'adhoc', 'auditor', 'teknisi', 'analis', 'darurat', 'admin'])
+        && m.keys().hasOnly(['pjbu', 'pjk2', 'adhoc', 'auditor', 'teknisi', 'analis', 'darurat', 'admin'])
+        && m.pjbu is string && m.pjbu.size() <= 400
+        && m.pjk2 is string && m.pjk2.size() <= 400
+        && m.adhoc is string && m.adhoc.size() <= 400
+        && m.auditor is string && m.auditor.size() <= 400
+        && m.teknisi is string && m.teknisi.size() <= 400
+        && m.analis is string && m.analis.size() <= 400
+        && m.darurat is string && m.darurat.size() <= 400
+        && m.admin is string && m.admin.size() <= 400;
+    }
+
+    function isValidSiteConfigKeys(keys) {
+      return keys.hasOnly([
+        'brandTitle', 'companyName', 'facilityLabel',
+        'heroKicker', 'heroTitle', 'heroSubtitle', 'heroCtaLabel', 'heroCaption',
+        'heroImageUrl', 'approvalImageUrl', 'auditImageUrl',
+        'activitiesSectionTitle', 'activitiesSectionSubtitle',
+        'announcementText', 'announcementEnabled', 'announcementLabel', 'announcementUrl', 'announcementLinkLabel',
+        'orgchartPeriod', 'orgchartTitle', 'orgchartDescription', 'orgchartImageUrl', 'orgchartNote', 'orgchartMembers',
+        'approvalPortal', 'auditPortal',
+        'metrics', 'governanceTitle', 'governanceBody',
+        'contactEmail', 'contactAddress', 'footerNote',
+        'updatedAt', 'updatedBy'
+      ]);
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'brandTitle', 'companyName', 'facilityLabel',
+          'heroKicker', 'heroTitle', 'heroSubtitle', 'heroCtaLabel', 'heroCaption',
+          'heroImageUrl', 'approvalImageUrl', 'auditImageUrl',
+          'activitiesSectionTitle', 'activitiesSectionSubtitle',
+          'announcementText', 'approvalPortal', 'auditPortal',
+          'metrics', 'governanceTitle', 'governanceBody',
+          'contactEmail', 'contactAddress', 'footerNote',
+          'updatedAt', 'updatedBy'
+        ])
+        && isValidSiteConfigKeys(data.keys())
+        && data.brandTitle is string && data.brandTitle.size() >= 1 && data.brandTitle.size() <= 60
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && data.facilityLabel is string && data.facilityLabel.size() <= 100
+        && data.heroKicker is string && data.heroKicker.size() <= 100
+        && data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 140
+        && data.heroSubtitle is string && data.heroSubtitle.size() <= 400
+        && data.heroCtaLabel is string && data.heroCtaLabel.size() >= 1 && data.heroCtaLabel.size() <= 48
+        && data.heroCaption is string && data.heroCaption.size() <= 160
+        && isSafeImageRef(data.heroImageUrl, 600)
+        && isSafeImageRef(data.approvalImageUrl, 600)
+        && isSafeImageRef(data.auditImageUrl, 600)
+        && data.activitiesSectionTitle is string && data.activitiesSectionTitle.size() <= 100
+        && data.activitiesSectionSubtitle is string && data.activitiesSectionSubtitle.size() <= 240
+        && data.announcementText is string && data.announcementText.size() <= 240
+        && (!('announcementEnabled' in data) || data.announcementEnabled is bool)
+        && (!('announcementLabel' in data) || (data.announcementLabel is string && data.announcementLabel.size() <= 40))
+        && (!('announcementUrl' in data) || isSafeWebUrl(data.announcementUrl, 600))
+        && (!('announcementLinkLabel' in data) || (data.announcementLinkLabel is string && data.announcementLinkLabel.size() <= 40))
+        && (!('orgchartPeriod' in data) || (data.orgchartPeriod is string && data.orgchartPeriod.size() <= 40))
+        && (!('orgchartTitle' in data) || (data.orgchartTitle is string && data.orgchartTitle.size() <= 120))
+        && (!('orgchartDescription' in data) || (data.orgchartDescription is string && data.orgchartDescription.size() <= 320))
+        && (!('orgchartImageUrl' in data) || isSafeImageRef(data.orgchartImageUrl, 600))
+        && (!('orgchartNote' in data) || (data.orgchartNote is string && data.orgchartNote.size() <= 120))
+        && (!('orgchartMembers' in data) || isValidOrgchartMembers(data.orgchartMembers))
+        && isValidPortalLink(data.approvalPortal)
+        && isValidPortalLink(data.auditPortal)
+        && isValidMetricsList(data.metrics)
+        && data.governanceTitle is string && data.governanceTitle.size() <= 120
+        && data.governanceBody is string && data.governanceBody.size() <= 500
+        && data.contactEmail is string && data.contactEmail.size() <= 160
+        && data.contactAddress is string && data.contactAddress.size() <= 240
+        && data.footerNote is string && data.footerNote.size() <= 200
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSiteConfigOrgchartChanges(data, changed) {
+      return (!changed.hasAny(['orgchartPeriod']) || (data.orgchartPeriod is string && data.orgchartPeriod.size() <= 40))
+        && (!changed.hasAny(['orgchartTitle']) || (data.orgchartTitle is string && data.orgchartTitle.size() <= 120))
+        && (!changed.hasAny(['orgchartDescription']) || (data.orgchartDescription is string && data.orgchartDescription.size() <= 320))
+        && (!changed.hasAny(['orgchartImageUrl']) || isSafeImageRef(data.orgchartImageUrl, 600))
+        && (!changed.hasAny(['orgchartNote']) || (data.orgchartNote is string && data.orgchartNote.size() <= 120))
+        && (!changed.hasAny(['orgchartMembers']) || isValidOrgchartMembers(data.orgchartMembers));
+    }
+
+    function isValidSiteConfigMediaChanges(data, changed) {
+      return (!changed.hasAny(['heroImageUrl']) || isSafeImageRef(data.heroImageUrl, 600))
+        && (!changed.hasAny(['approvalImageUrl']) || isSafeImageRef(data.approvalImageUrl, 600))
+        && (!changed.hasAny(['auditImageUrl']) || isSafeImageRef(data.auditImageUrl, 600))
+        && (!changed.hasAny(['activitiesSectionTitle']) || (data.activitiesSectionTitle is string && data.activitiesSectionTitle.size() <= 100))
+        && (!changed.hasAny(['activitiesSectionSubtitle']) || (data.activitiesSectionSubtitle is string && data.activitiesSectionSubtitle.size() <= 240));
+    }
+
+    function isValidSiteConfigContentChanges(data, changed) {
+      return (!changed.hasAny(['brandTitle']) || (data.brandTitle is string && data.brandTitle.size() >= 1 && data.brandTitle.size() <= 60))
+        && (!changed.hasAny(['companyName']) || (data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120))
+        && (!changed.hasAny(['facilityLabel']) || (data.facilityLabel is string && data.facilityLabel.size() <= 100))
+        && (!changed.hasAny(['heroKicker']) || (data.heroKicker is string && data.heroKicker.size() <= 100))
+        && (!changed.hasAny(['heroTitle']) || (data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 140))
+        && (!changed.hasAny(['heroSubtitle']) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 400))
+        && (!changed.hasAny(['heroCtaLabel']) || (data.heroCtaLabel is string && data.heroCtaLabel.size() >= 1 && data.heroCtaLabel.size() <= 48))
+        && (!changed.hasAny(['heroCaption']) || (data.heroCaption is string && data.heroCaption.size() <= 160))
+        && (!changed.hasAny(['announcementText']) || (data.announcementText is string && data.announcementText.size() <= 240))
+        && (!changed.hasAny(['announcementEnabled']) || data.announcementEnabled is bool)
+        && (!changed.hasAny(['announcementLabel']) || (data.announcementLabel is string && data.announcementLabel.size() <= 40))
+        && (!changed.hasAny(['announcementUrl']) || isSafeWebUrl(data.announcementUrl, 600))
+        && (!changed.hasAny(['announcementLinkLabel']) || (data.announcementLinkLabel is string && data.announcementLinkLabel.size() <= 40))
+        && (!changed.hasAny(['approvalPortal']) || isValidPortalLink(data.approvalPortal))
+        && (!changed.hasAny(['auditPortal']) || isValidPortalLink(data.auditPortal))
+        && (!changed.hasAny(['metrics']) || isValidMetricsList(data.metrics))
+        && (!changed.hasAny(['governanceTitle']) || (data.governanceTitle is string && data.governanceTitle.size() <= 120))
+        && (!changed.hasAny(['governanceBody']) || (data.governanceBody is string && data.governanceBody.size() <= 500))
+        && (!changed.hasAny(['contactEmail']) || (data.contactEmail is string && data.contactEmail.size() <= 160))
+        && (!changed.hasAny(['contactAddress']) || (data.contactAddress is string && data.contactAddress.size() <= 240))
+        && (!changed.hasAny(['footerNote']) || (data.footerNote is string && data.footerNote.size() <= 200));
+    }
+
+    function isValidSiteConfigUpdate(data, prev) {
+      return isValidSiteConfigKeys(data.diff(prev).affectedKeys())
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && isValidSiteConfigOrgchartChanges(data, data.diff(prev).affectedKeys())
+        && isValidSiteConfigMediaChanges(data, data.diff(prev).affectedKeys())
+        && isValidSiteConfigContentChanges(data, data.diff(prev).affectedKeys());
+    }
+
+    function isValidSiteActivity(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'dateLabel', 'description', 'imageUrl',
+          'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'dateLabel', 'description', 'imageUrl',
+          'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.dateLabel is string && data.dateLabel.size() <= 60
+        && data.description is string && data.description.size() <= 320
+        && isSafeImageRef(data.imageUrl, 600)
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160;
+    }
+
+    function isValidSiteApp(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'description', 'url',
+          'buttonLabel', 'imageUrl', 'openInNewTab',
+          'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'category', 'description', 'url',
+          'buttonLabel', 'imageUrl', 'openInNewTab',
+          'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.category is string && data.category.size() <= 48
+        && data.description is string && data.description.size() <= 320
+        && isSafeWebUrl(data.url, 600)
+        && data.buttonLabel is string && data.buttonLabel.size() >= 1 && data.buttonLabel.size() <= 48
+        && isSafeImageRef(data.imageUrl, 600)
+        && data.openInNewTab is bool
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160;
+    }
+
+    function isValidSiteNews(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'dateLabel', 'summary', 'content',
+          'imageUrl', 'externalUrl', 'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'category', 'dateLabel', 'summary', 'content',
+          'imageUrl', 'externalUrl', 'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category is string && data.category.size() <= 40
+        && data.dateLabel is string && data.dateLabel.size() <= 40
+        && data.summary is string && data.summary.size() <= 260
+        && data.content is string && data.content.size() <= 2000
+        && isSafeImageRef(data.imageUrl, 600)
+        && isSafeWebUrl(data.externalUrl, 600)
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160;
+    }
+
+    function isValidSiteAchievement(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'year', 'issuer', 'category', 'description',
+          'imageUrl', 'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'year', 'issuer', 'category', 'description',
+          'imageUrl', 'order', 'active', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.year is string && data.year.size() <= 16
+        && data.issuer is string && data.issuer.size() <= 120
+        && data.category is string && data.category.size() <= 60
+        && data.description is string && data.description.size() <= 400
+        && isSafeImageRef(data.imageUrl, 600)
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160;
+    }
+
+    function isValidSiteMedia(data) {
+      return data.keys().hasAll(['id', 'contentType', 'dataUrl', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'contentType', 'dataUrl', 'updatedAt', 'updatedBy'])
+        && isValidMediaId(data.id)
+        && data.contentType in ['image/jpeg', 'image/webp', 'image/png']
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 32
+        && data.dataUrl.size() <= 500000
+        && data.dataUrl.matches('^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$')
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll([
+          'id', 'email', 'name', 'active',
+          'addedByUid', 'addedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'email', 'name', 'active',
+          'addedByUid', 'addedByName', 'createdAt', 'updatedAt'
+        ])
+        && isValidEmailKey(data.id)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$')
+        && data.id == hashing.sha256(data.email.lower().toUtf8()).toHexString().lower()
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.active is bool
+        && isValidId(data.addedByUid)
+        && data.addedByName is string && data.addedByName.size() >= 1 && data.addedByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /siteConfig/{docId} — Public Corporate Landing Page Config
+    // ------------------------------------------------------------------
+    match /siteConfig/{docId} {
+      allow get: if isValidId(docId) && docId == 'landing';
+      allow list: if false;
+
+      allow create: if isValidId(docId)
+        && docId == 'landing'
+        && isVerified()
+        && isAdmin()
+        && isValidSiteConfig(incoming());
+
+      allow update: if isValidId(docId)
+        && docId == 'landing'
+        && isVerified()
+        && isAdmin()
+        && isValidSiteConfigUpdate(incoming(), existing());
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /siteActivities/{activityId} — Activity Gallery Slides
+    // ------------------------------------------------------------------
+    match /siteActivities/{activityId} {
+      allow get: if isValidId(activityId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isValidId(activityId)
+        && isVerified()
+        && isValidSiteActivity(incoming())
+        && incoming().id == activityId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidId(activityId)
+        && isVerified()
+        && isValidSiteActivity(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isValidId(activityId) && isVerified() && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /siteApps/{appId} — Dynamic Internal Application Cards
+    // ------------------------------------------------------------------
+    match /siteApps/{appId} {
+      allow get: if isValidId(appId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isValidId(appId)
+        && isVerified()
+        && isValidSiteApp(incoming())
+        && incoming().id == appId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidId(appId)
+        && isVerified()
+        && isValidSiteApp(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isValidId(appId) && isVerified() && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /siteNews/{newsId} — Corporate News & Updates
+    // ------------------------------------------------------------------
+    match /siteNews/{newsId} {
+      allow get: if isValidId(newsId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isValidId(newsId)
+        && isVerified()
+        && isValidSiteNews(incoming())
+        && incoming().id == newsId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidId(newsId)
+        && isVerified()
+        && isValidSiteNews(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isValidId(newsId) && isVerified() && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /siteAchievements/{achievementId} — Awards & Achievements
+    // ------------------------------------------------------------------
+    match /siteAchievements/{achievementId} {
+      allow get: if isValidId(achievementId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isValidId(achievementId)
+        && isVerified()
+        && isValidSiteAchievement(incoming())
+        && incoming().id == achievementId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidId(achievementId)
+        && isVerified()
+        && isValidSiteAchievement(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isValidId(achievementId) && isVerified() && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /siteMedia/{mediaId} — Compressed Uploaded Photos
+    // ------------------------------------------------------------------
+    match /siteMedia/{mediaId} {
+      allow get: if isValidMediaId(mediaId);
+      allow list: if false;
+
+      allow create, update: if isValidMediaId(mediaId)
+        && isVerified()
+        && isValidSiteMedia(incoming())
+        && incoming().id == mediaId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isValidMediaId(mediaId) && isVerified() && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /adminUsers/{emailKey} — Authorized Landing Page Admins
+    // ------------------------------------------------------------------
+    match /adminUsers/{emailKey} {
+      allow get: if isValidEmailKey(emailKey)
+        && isVerified()
+        && (isOwnerAdmin() || emailKey == currentEmailKey());
+
+      allow list: if isOwnerAdmin() && existing().email > '';
+
+      allow create: if isValidEmailKey(emailKey)
+        && isVerified()
+        && isValidAdminUser(incoming())
+        && isOwnerAdmin()
+        && incoming().id == emailKey
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidEmailKey(emailKey)
+        && isVerified()
+        && isValidAdminUser(incoming())
+        && isOwnerAdmin()
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'active', 'updatedAt']);
+
+      allow delete: if isValidEmailKey(emailKey) && isOwnerAdmin();
+    }
+  }
+}
