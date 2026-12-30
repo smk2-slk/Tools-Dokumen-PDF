@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { FileImage, FilePlus2, Scissors } from 'lucide-react';
+import { FileImage, FilePlus2, FileText, Scissors } from 'lucide-react';
 import { MergePdfTool } from './pdf/MergePdfTool';
 import { ExtractPdfTool } from './pdf/ExtractPdfTool';
 import { PdfToImageTool } from './pdf/PdfToImageTool';
+import { WordFooterTool } from './pdf/WordFooterTool';
 
-type ToolId = 'merge' | 'extract' | 'to-image';
+type ToolId = 'merge' | 'extract' | 'to-image' | 'word-footer';
 
 interface ToolTab {
   id: ToolId;
@@ -35,6 +36,13 @@ const TOOL_TABS: ReadonlyArray<ToolTab> = [
     title: 'Ubah PDF ke Foto JPG',
     description: 'Konversi halaman PDF menjadi gambar JPG berukuran ringan sesuai resolusi pilihan Anda.',
     icon: FileImage,
+  },
+  {
+    id: 'word-footer',
+    shortLabel: 'Footer Word',
+    title: 'Ganti Footer Word (A4)',
+    description: 'Ganti hanya bagian footer dokumen Word (.docx) dengan paraf pembuat & pengulas tanpa mengubah isi lainnya.',
+    icon: FileText,
   },
 ];
 
@@ -76,7 +84,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({ onNotify }) => {
               PT. SKS Listrik Kalimantan · IPP3 Kalteng–1 (2 × 100 MW)
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0B1426] tracking-tight text-balance">
-              Tools Dokumen PDF Tim SMK2
+              Tools Dokumen Tim SMK2
             </h1>
             <p className="text-sm text-slate-600 max-w-2xl">
               {currentTab.description}
@@ -91,8 +99,8 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({ onNotify }) => {
         {/* Interactive Tool Selector Tabs */}
         <div
           role="tablist"
-          aria-label="Pilih tools PDF"
-          className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1.5 bg-slate-200/70 rounded-xl"
+          aria-label="Pilih tools dokumen"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-slate-200/70 rounded-xl"
         >
           {TOOL_TABS.map((tab, index) => {
             const Icon = tab.icon;
@@ -136,6 +144,9 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({ onNotify }) => {
           </div>
           <div className={activeTool === 'to-image' ? 'block animate-fade-slide' : 'hidden'}>
             <PdfToImageTool onNotify={onNotify} />
+          </div>
+          <div className={activeTool === 'word-footer' ? 'block animate-fade-slide' : 'hidden'}>
+            <WordFooterTool onNotify={onNotify} />
           </div>
         </div>
       </main>
