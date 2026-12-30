@@ -225,8 +225,8 @@ export const DocxFooterPreview: React.FC<DocxFooterPreviewProps> = ({
           isLandscape ? 'w-full max-w-[460px] aspect-[297/210]' : 'w-full max-w-[330px] aspect-[210/297]'
         }`}
         style={{
-          paddingLeft: '12.6%',
-          paddingRight: '5.2%',
+          paddingLeft: '8%',
+          paddingRight: '8%',
           paddingTop: '5%',
           paddingBottom: `${bottomPercent}%`,
         }}

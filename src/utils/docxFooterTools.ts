@@ -609,7 +609,7 @@ function buildSmk2FooterXml(params: {
     `<w:tbl>` +
     `<w:tblPr>` +
     `<w:tblW w:w="${totalW}" w:type="dxa"/>` +
-    `<w:tblInd w:w="0" w:type="dxa"/>` +
+    `<w:jc w:val="center"/>` +
     `<w:tblLayout w:type="fixed"/>` +
     `<w:tblBorders>` +
     `<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +

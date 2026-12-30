@@ -289,6 +289,11 @@ export const DocxAllPagesPreview: React.FC<DocxAllPagesPreviewProps> = ({
             display: flex !important;
             flex-direction: column !important;
             justify-content: flex-end !important;
+            align-items: center !important;
+          }
+          .smk2-docx-wrapper section.smk2-docx > footer > table {
+            margin-left: auto !important;
+            margin-right: auto !important;
           }
           .smk2-docx-wrapper section.smk2-docx img {
             max-width: 100%;
