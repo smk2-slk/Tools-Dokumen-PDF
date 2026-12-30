@@ -56,14 +56,14 @@ export const WordFooterTool: React.FC<WordFooterToolProps> = ({ onNotify }) => {
   // Paraf Pembuat / Penyusun
   const [makerSourceUrl, setMakerSourceUrl] = useState<string>(DEFAULT_MAKER_PARAF_URL);
   const [makerRemoveBg, setMakerRemoveBg] = useState<boolean>(true);
-  const [makerHeightMm, setMakerHeightMm] = useState<number>(9.0);
+  const [makerHeightMm, setMakerHeightMm] = useState<number>(6.5);
   const [makerImage, setMakerImage] = useState<PreparedSignatureImage | null>(null);
   const makerInputRef = useRef<HTMLInputElement | null>(null);
 
   // Paraf Pengulas
   const [reviewerSourceUrl, setReviewerSourceUrl] = useState<string>(DEFAULT_REVIEWER_PARAF_URL);
   const [reviewerRemoveBg, setReviewerRemoveBg] = useState<boolean>(true);
-  const [reviewerHeightMm, setReviewerHeightMm] = useState<number>(9.0);
+  const [reviewerHeightMm, setReviewerHeightMm] = useState<number>(6.5);
   const [reviewerImage, setReviewerImage] = useState<PreparedSignatureImage | null>(null);
   const reviewerInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -643,7 +643,7 @@ export const WordFooterTool: React.FC<WordFooterToolProps> = ({ onNotify }) => {
             </div>
             <input
               type="range"
-              min={5.5}
+              min={4.5}
               max={14}
               step={0.5}
               value={makerHeightMm}
@@ -724,7 +724,7 @@ export const WordFooterTool: React.FC<WordFooterToolProps> = ({ onNotify }) => {
             </div>
             <input
               type="range"
-              min={5.5}
+              min={4.5}
               max={14}
               step={0.5}
               value={reviewerHeightMm}

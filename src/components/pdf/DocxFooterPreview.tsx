@@ -28,18 +28,17 @@ const FooterStrip: React.FC<{
   scale = 'detail',
 }) => {
   const isMini = scale === 'mini';
-  // Match Footer_72807df2.pdf proportions:
-  // A4 width ~210mm, table width ~172mm (Col1 79.6%, Col2 7.2%, Col3 13.2%)
-  // Row height ~16.6mm each (33.1mm total), paraf height ~9mm
+  // Match Word Table Cell Size: Width 0.89" (~2.26 cm = ~12.6% of A4 content),
+  // Height 0.18" (atLeast, auto-fits paraf + label tightly and symmetrically)
   const makerPx = isMini
-    ? Math.max(11, Math.round(makerHeightMm * 1.55))
-    : Math.max(22, Math.round(makerHeightMm * 3.8));
+    ? Math.max(9, Math.round(makerHeightMm * 1.45))
+    : Math.max(18, Math.round(makerHeightMm * 3.8));
   const reviewerPx = isMini
-    ? Math.max(11, Math.round(reviewerHeightMm * 1.55))
-    : Math.max(22, Math.round(reviewerHeightMm * 3.8));
+    ? Math.max(9, Math.round(reviewerHeightMm * 1.45))
+    : Math.max(18, Math.round(reviewerHeightMm * 3.8));
   const rowMinPx = isMini
-    ? Math.max(24, Math.round(Math.max(makerHeightMm, reviewerHeightMm) * 1.55 + 10))
-    : Math.max(62, Math.round((Math.max(makerHeightMm, reviewerHeightMm) + 6.4) * 3.8));
+    ? Math.max(18, Math.round(Math.max(makerHeightMm, reviewerHeightMm) * 1.45 + 7.5))
+    : Math.max(46, Math.round((Math.max(makerHeightMm, reviewerHeightMm) + 5.6) * 3.8));
 
   const topDoubleBorder = isMini ? '1.5px double #000000' : '3px double #000000';
   const hairlineBorder = '1px solid #000000';
@@ -54,16 +53,16 @@ const FooterStrip: React.FC<{
     >
       <table className="w-full border-collapse table-fixed">
         <colgroup>
-          <col style={{ width: '79.6%' }} />
+          <col style={{ width: '79.7%' }} />
           <col style={{ width: '7.2%' }} />
-          <col style={{ width: '13.2%' }} />
+          <col style={{ width: '13.1%' }} />
         </colgroup>
         <tbody>
           <tr style={{ height: `${rowMinPx}px` }}>
             {/* Copyright column spanning both rows */}
             <td
               rowSpan={2}
-              className={`align-top ${isMini ? 'pt-[2px] pr-1' : 'pt-1.5 pr-4'}`}
+              className={`align-top ${isMini ? 'pt-[2px] pr-[3px]' : 'pt-1.5 pr-2'}`}
               style={{
                 borderTop: topDoubleBorder,
                 borderRight: dottedDivider,
@@ -77,7 +76,18 @@ const FooterStrip: React.FC<{
                   isMini ? 'mt-[1.5px] leading-[1.3]' : 'mt-1.5 leading-[1.48]'
                 }`}
               >
-                {text.copyrightLine2 || ' '}
+                {(() => {
+                  const raw = text.copyrightLine2 || ' ';
+                  const m = raw.match(/^(.*?)\s+(tanpa\s+izin\s+tertulis\.?)\s*$/i);
+                  if (!m) return raw;
+                  return (
+                    <>
+                      <span>{m[1]}</span>
+                      <br />
+                      <span className="whitespace-nowrap">{m[2]}</span>
+                    </>
+                  );
+                })()}
               </p>
             </td>
 
@@ -85,7 +95,7 @@ const FooterStrip: React.FC<{
             <td
               rowSpan={2}
               className={`align-top text-black ${
-                isMini ? 'pt-[2px] pl-[2px] pr-[1px] text-[5.5px]' : 'pt-1.5 pl-2 pr-1 text-[12px]'
+                isMini ? 'pt-[2px] pl-[2px] pr-[1px] text-[5.5px]' : 'pt-1.5 pl-1.5 pr-1 text-[12px]'
               }`}
               style={{
                 borderTop: topDoubleBorder,
@@ -97,8 +107,8 @@ const FooterStrip: React.FC<{
 
             {/* Top signature box: Penyusun (double top border + hairline left/right/bottom) */}
             <td
-              className={`align-bottom text-center ${
-                isMini ? 'px-[1px] pt-[1px] pb-[4px]' : 'px-1 pt-1.5 pb-2.5'
+              className={`align-middle text-center ${
+                isMini ? 'px-[1px] py-[2px]' : 'px-0.5 py-1'
               }`}
               style={{
                 borderTop: topDoubleBorder,
@@ -125,7 +135,7 @@ const FooterStrip: React.FC<{
               </div>
               <p
                 className={`text-[#595959] truncate ${
-                  isMini ? 'text-[4.6px] leading-none mt-[1.5px]' : 'text-[10.5px] leading-tight mt-1'
+                  isMini ? 'text-[4.4px] leading-none mt-[1px]' : 'text-[10px] leading-tight mt-0.5'
                 }`}
               >
                 {text.makerLabel}
@@ -136,8 +146,8 @@ const FooterStrip: React.FC<{
           <tr style={{ height: `${rowMinPx}px` }}>
             {/* Bottom signature box: Pengulas */}
             <td
-              className={`align-bottom text-center ${
-                isMini ? 'px-[1px] pt-[1px] pb-[4px]' : 'px-1 pt-1.5 pb-2.5'
+              className={`align-middle text-center ${
+                isMini ? 'px-[1px] py-[2px]' : 'px-0.5 py-1'
               }`}
               style={{
                 borderTop: hairlineBorder,
@@ -164,7 +174,7 @@ const FooterStrip: React.FC<{
               </div>
               <p
                 className={`text-[#595959] truncate ${
-                  isMini ? 'text-[4.6px] leading-none mt-[1.5px]' : 'text-[10.5px] leading-tight mt-1'
+                  isMini ? 'text-[4.4px] leading-none mt-[1px]' : 'text-[10px] leading-tight mt-0.5'
                 }`}
               >
                 {text.reviewerLabel}

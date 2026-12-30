@@ -523,38 +523,65 @@ function buildSmk2FooterXml(params: {
     compact = true,
   } = params;
 
-  // Exact proportions measured from Footer_72807df2.pdf:
-  // Total 488.35 pt: Col1 389.71 pt (79.6%), Col2 34.92 pt (7.2%), Col3 63.74 pt (13.2%)
-  const rawBoxWidth = Math.round(contentWidthTwips * 0.132);
-  const col3W = Math.max(1260, Math.min(1560, rawBoxWidth));
-  const rawParafColW = Math.round(contentWidthTwips * 0.072);
-  const col2W = Math.max(660, Math.min(820, rawParafColW));
-  const col1W = Math.max(2400, contentWidthTwips - col2W - col3W);
+  // Exact fixed column widths matched to user target screenshot (image_af7b53dd.png)
+  // and Footer_72807df2.pdf:
+  // Col1 (Copyright): 7810 twips (≈79.7%, ~13.78 cm) — ends right after "dokumen ini"
+  // Col2 ("paraf"):   709 twips  (≈7.2%,  ~1.25 cm) — snug right next to Penyusun/Pengulas
+  // Col3 (Boxes):     1282 twips (≈13.1%,  0.89"   ) — exact Word Cell Size
+  // Total = 9801 twips (~17.29 cm), left-aligned at margin so Penyusun/Pengulas shifts left
+  const col3W = 1282;
+  const col2W = 709;
+  const idealCol1W = 7810;
+  const col1W =
+    contentWidthTwips >= idealCol1W + col2W + col3W
+      ? idealCol1W
+      : Math.max(2400, contentWidthTwips - col2W - col3W);
   const totalW = col1W + col2W + col3W;
 
   // Inner box usable width = column width in mm minus horizontal cell margins
-  const maxImgWidthMm = Math.max(10, col3W / TWIPS_PER_MM - 3.0);
+  const maxImgWidthMm = Math.max(8, col3W / TWIPS_PER_MM - 2.2);
   const makerDims = fitImageDimensionsMm(makerAspect, makerHeightMm, maxImgWidthMm);
   const reviewerDims = fitImageDimensionsMm(reviewerAspect, reviewerHeightMm, maxImgWidthMm);
 
-  // Exact uniform row height from Footer_72807df2.pdf: 46.92 pt = 938 twips (~1.66 cm per row)
-  const minPdfRowTwips = 938;
-  const rowPadMm = compact ? 5.6 : 6.4;
-  const makerRowTwips = Math.max(
-    minPdfRowTwips,
-    Math.round((makerDims.heightMm + rowPadMm) * TWIPS_PER_MM)
-  );
-  const reviewerRowTwips = Math.max(
-    minPdfRowTwips,
-    Math.round((reviewerDims.heightMm + rowPadMm) * TWIPS_PER_MM)
-  );
-  const uniformRowTwips = Math.max(makerRowTwips, reviewerRowTwips);
+  // Exact Word row height setting: 0.18" = 259 twips with hRule="atLeast"
+  // Word auto-expands both rows identically to wrap paraf + label with zero dead space
+  const uniformRowTwips = 259;
 
   const c1Text1 = escapeXml(text.copyrightLine1);
-  const c1Text2 = escapeXml(text.copyrightLine2);
   const parafTxt = escapeXml(text.parafLabel);
   const makerLbl = escapeXml(text.makerLabel);
   const reviewerLbl = escapeXml(text.reviewerLabel);
+
+  // Keep "tanpa izin tertulis." together on the last line regardless of document margins
+  const rawLine2 = text.copyrightLine2;
+  const breakPhraseMatch = rawLine2.match(/^(.*?)\s+(tanpa\s+izin\s+tertulis\.?)\s*$/i);
+  const line2PartA = breakPhraseMatch ? breakPhraseMatch[1] : rawLine2;
+  const line2PartB = breakPhraseMatch ? breakPhraseMatch[2].replace(/\s+/g, '\u00A0') : null;
+
+  // Approximate Arial 8pt width of line2PartA (~3.81 pt/char on Indonesian copyright copy)
+  // Tighten Col 1 right margin to 60 twips (3 pt) and apply subtle condensation only if margin is narrow
+  const col1RightMarTwips = 60;
+  const usableCol1Pt = Math.max(240, (col1W - col1RightMarTwips) / 20);
+  const estLine2APt = line2PartA.length * 3.81;
+  const line2TrackingTwips =
+    breakPhraseMatch && estLine2APt > usableCol1Pt
+      ? Math.max(-8, -Math.ceil(((estLine2APt - usableCol1Pt + 4) * 20) / Math.max(1, line2PartA.length)))
+      : 0;
+  const line2SpacingTag =
+    line2TrackingTwips < 0 ? `<w:spacing w:val="${line2TrackingTwips}"/>` : '';
+
+  const line2RunRPr =
+    `<w:rPr>` +
+    `<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>` +
+    `<w:color w:val="595959"/>` +
+    line2SpacingTag +
+    `<w:sz w:val="16"/><w:szCs w:val="16"/>` +
+    `</w:rPr>`;
+
+  const line2ContentXml = line2PartB
+    ? `<w:r>${line2RunRPr}<w:t xml:space="preserve">${escapeXml(line2PartA)}</w:t></w:r>` +
+      `<w:r>${line2RunRPr}<w:br/><w:t xml:space="preserve">${escapeXml(line2PartB)}</w:t></w:r>`
+    : `<w:r>${line2RunRPr}<w:t xml:space="preserve">${escapeXml(line2PartA)}</w:t></w:r>`;
 
   const makerDrawing = buildInlineImageXml(
     makerRId,
@@ -606,7 +633,7 @@ function buildSmk2FooterXml(params: {
     `</w:tblGrid>` +
     // Row 1: Copyright (vMerge restart), paraf (vMerge restart), Penyusun box
     `<w:tr>` +
-    `<w:trPr><w:cantSplit/><w:trHeight w:val="${uniformRowTwips}" w:hRule="${compact ? 'exact' : 'atLeast'}"/></w:trPr>` +
+    `<w:trPr><w:cantSplit/><w:trHeight w:val="${uniformRowTwips}" w:hRule="atLeast"/></w:trPr>` +
     // Col 1: Copyright (Arial 8pt #000000 + Arial 8pt #595959, double top, dotted right)
     `<w:tc>` +
     `<w:tcPr>` +
@@ -622,7 +649,7 @@ function buildSmk2FooterXml(params: {
     `<w:top w:w="100" w:type="dxa"/>` +
     `<w:left w:w="0" w:type="dxa"/>` +
     `<w:bottom w:w="40" w:type="dxa"/>` +
-    `<w:right w:w="180" w:type="dxa"/>` +
+    `<w:right w:w="${col1RightMarTwips}" w:type="dxa"/>` +
     `</w:tcMar>` +
     `<w:vAlign w:val="top"/>` +
     `</w:tcPr>` +
@@ -639,14 +666,7 @@ function buildSmk2FooterXml(params: {
     `</w:p>` +
     `<w:p>` +
     `<w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>` +
-    `<w:r>` +
-    `<w:rPr>` +
-    `<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>` +
-    `<w:color w:val="595959"/>` +
-    `<w:sz w:val="16"/><w:szCs w:val="16"/>` +
-    `</w:rPr>` +
-    `<w:t xml:space="preserve">${c1Text2}</w:t>` +
-    `</w:r>` +
+    line2ContentXml +
     `</w:p>` +
     `</w:tc>` +
     // Col 2: "paraf" label (Arial 9pt #000000, double top, dotted left, solid hairline right from Col 3)
@@ -662,9 +682,9 @@ function buildSmk2FooterXml(params: {
     `</w:tcBorders>` +
     `<w:tcMar>` +
     `<w:top w:w="100" w:type="dxa"/>` +
-    `<w:left w:w="105" w:type="dxa"/>` +
-    `<w:bottom w:w="40" w:type="dxa"/>` +
-    `<w:right w:w="60" w:type="dxa"/>` +
+    `<w:left w:w="100" w:type="dxa"/>` +
+    `<w:bottom w:w="30" w:type="dxa"/>` +
+    `<w:right w:w="40" w:type="dxa"/>` +
     `</w:tcMar>` +
     `<w:vAlign w:val="top"/>` +
     `</w:tcPr>` +
@@ -691,19 +711,19 @@ function buildSmk2FooterXml(params: {
     `<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
     `</w:tcBorders>` +
     `<w:tcMar>` +
-    `<w:top w:w="50" w:type="dxa"/>` +
-    `<w:left w:w="40" w:type="dxa"/>` +
-    `<w:bottom w:w="130" w:type="dxa"/>` +
-    `<w:right w:w="40" w:type="dxa"/>` +
+    `<w:top w:w="40" w:type="dxa"/>` +
+    `<w:left w:w="30" w:type="dxa"/>` +
+    `<w:bottom w:w="40" w:type="dxa"/>` +
+    `<w:right w:w="30" w:type="dxa"/>` +
     `</w:tcMar>` +
-    `<w:vAlign w:val="bottom"/>` +
+    `<w:vAlign w:val="center"/>` +
     `</w:tcPr>` +
     `<w:p>` +
-    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="50" w:line="220" w:lineRule="auto"/></w:pPr>` +
+    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="20" w:line="240" w:lineRule="auto"/></w:pPr>` +
     makerDrawing +
     `</w:p>` +
     `<w:p>` +
-    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="180" w:lineRule="exact"/></w:pPr>` +
+    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="exact"/></w:pPr>` +
     `<w:r>` +
     `<w:rPr>` +
     `<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>` +
@@ -717,7 +737,7 @@ function buildSmk2FooterXml(params: {
     `</w:tr>` +
     // Row 2: Copyright (vMerge continue), paraf (vMerge continue), Pengulas box
     `<w:tr>` +
-    `<w:trPr><w:cantSplit/><w:trHeight w:val="${uniformRowTwips}" w:hRule="${compact ? 'exact' : 'atLeast'}"/></w:trPr>` +
+    `<w:trPr><w:cantSplit/><w:trHeight w:val="${uniformRowTwips}" w:hRule="atLeast"/></w:trPr>` +
     // Col 1 continue
     `<w:tc>` +
     `<w:tcPr>` +
@@ -757,19 +777,19 @@ function buildSmk2FooterXml(params: {
     `<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
     `</w:tcBorders>` +
     `<w:tcMar>` +
-    `<w:top w:w="50" w:type="dxa"/>` +
-    `<w:left w:w="40" w:type="dxa"/>` +
-    `<w:bottom w:w="130" w:type="dxa"/>` +
-    `<w:right w:w="40" w:type="dxa"/>` +
+    `<w:top w:w="40" w:type="dxa"/>` +
+    `<w:left w:w="30" w:type="dxa"/>` +
+    `<w:bottom w:w="40" w:type="dxa"/>` +
+    `<w:right w:w="30" w:type="dxa"/>` +
     `</w:tcMar>` +
-    `<w:vAlign w:val="bottom"/>` +
+    `<w:vAlign w:val="center"/>` +
     `</w:tcPr>` +
     `<w:p>` +
-    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="60" w:line="220" w:lineRule="auto"/></w:pPr>` +
+    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="20" w:line="240" w:lineRule="auto"/></w:pPr>` +
     reviewerDrawing +
     `</w:p>` +
     `<w:p>` +
-    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="180" w:lineRule="exact"/></w:pPr>` +
+    `<w:pPr><w:snapToGrid w:val="0"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="exact"/></w:pPr>` +
     `<w:r>` +
     `<w:rPr>` +
     `<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>` +
@@ -985,23 +1005,23 @@ export function computeFooterHeightTwips(params: {
     reviewerHeightMm,
     compact = true,
   } = params;
-  const rawBoxWidth = Math.round(contentWidthTwips * 0.132);
-  const col3W = Math.max(1260, Math.min(1560, rawBoxWidth));
-  const maxImgWidthMm = Math.max(10, col3W / TWIPS_PER_MM - 3.0);
+  const col3W = 1282;
+  const maxImgWidthMm = Math.max(8, col3W / TWIPS_PER_MM - 2.2);
   const makerDims = fitImageDimensionsMm(makerAspect, makerHeightMm, maxImgWidthMm);
   const reviewerDims = fitImageDimensionsMm(reviewerAspect, reviewerHeightMm, maxImgWidthMm);
-  const minPdfRowTwips = 938;
-  const rowPadMm = compact ? 5.6 : 6.4;
+  // Rendered height of each auto-expanded row (minimum 0.18" = 259 twips + paraf + label + cell padding)
+  const minRowTwips = 259;
+  const rowPadMm = compact ? 5.6 : 6.0;
   const makerRowTwips = Math.max(
-    minPdfRowTwips,
+    minRowTwips,
     Math.round((makerDims.heightMm + rowPadMm) * TWIPS_PER_MM)
   );
   const reviewerRowTwips = Math.max(
-    minPdfRowTwips,
+    minRowTwips,
     Math.round((reviewerDims.heightMm + rowPadMm) * TWIPS_PER_MM)
   );
   const uniformRowTwips = Math.max(makerRowTwips, reviewerRowTwips);
-  return uniformRowTwips * 2 + 40;
+  return uniformRowTwips * 2 + 70;
 }
 
 /**
