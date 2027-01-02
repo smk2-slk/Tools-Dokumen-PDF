@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { FileImage, FilePlus2, FileText, Scissors } from 'lucide-react';
+import { Crop, FileImage, FilePlus2, FileText, Scissors } from 'lucide-react';
 import { MergePdfTool } from './pdf/MergePdfTool';
 import { ExtractPdfTool } from './pdf/ExtractPdfTool';
+import { CropPdfTool } from './pdf/CropPdfTool';
 import { PdfToImageTool } from './pdf/PdfToImageTool';
 import { WordFooterTool } from './pdf/WordFooterTool';
 
-type ToolId = 'merge' | 'extract' | 'to-image' | 'word-footer';
+type ToolId = 'merge' | 'extract' | 'crop' | 'to-image' | 'word-footer';
 
 interface ToolTab {
   id: ToolId;
@@ -29,6 +30,13 @@ const TOOL_TABS: ReadonlyArray<ToolTab> = [
     title: 'Ekstrak PDF',
     description: 'Ambil halaman tertentu ke PDF baru atau pisahkan tiap halaman ke arsip ZIP.',
     icon: Scissors,
+  },
+  {
+    id: 'crop',
+    shortLabel: 'Crop PDF',
+    title: 'Crop PDF',
+    description: 'Potong tepi halaman PDF sesuai area pilihan 100% tanpa mengurangi kualitas teks maupun gambar asli.',
+    icon: Crop,
   },
   {
     id: 'to-image',
@@ -100,7 +108,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({ onNotify }) => {
         <div
           role="tablist"
           aria-label="Pilih tools dokumen"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-slate-200/70 rounded-xl"
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 p-1.5 bg-slate-200/70 rounded-xl"
         >
           {TOOL_TABS.map((tab, index) => {
             const Icon = tab.icon;
@@ -141,6 +149,9 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({ onNotify }) => {
           </div>
           <div className={activeTool === 'extract' ? 'block animate-fade-slide' : 'hidden'}>
             <ExtractPdfTool onNotify={onNotify} />
+          </div>
+          <div className={activeTool === 'crop' ? 'block animate-fade-slide' : 'hidden'}>
+            <CropPdfTool onNotify={onNotify} />
           </div>
           <div className={activeTool === 'to-image' ? 'block animate-fade-slide' : 'hidden'}>
             <PdfToImageTool onNotify={onNotify} />
